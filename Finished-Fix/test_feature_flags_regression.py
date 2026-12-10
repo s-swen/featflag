@@ -1,8 +1,8 @@
 """Regression tests for the feature-flag service's validation and safety contracts."""
 
+import unittest
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
-import unittest
 
 from feature_flags import (
     ConflictError,
@@ -114,9 +114,10 @@ class FeatureFlagValidationTests(unittest.TestCase):
         for op, values in valid_values.items():
             for value in values:
                 with self.subTest(op=op, value=value):
-                    self.service.create_flag(
+                    service = FeatureFlagService()
+                    service.create_flag(
                         make_flag(
-                            key=f"flag_{op}_{len(str(value))}",
+                            key="valid_condition",
                             rules=[
                                 {
                                     "conditions": [
@@ -131,8 +132,6 @@ class FeatureFlagValidationTests(unittest.TestCase):
                             ],
                         )
                     )
-                    # Use a fresh service per case so repeated keys cannot collide.
-                    self.service = FeatureFlagService()
 
     def test_update_rejects_invalid_config_without_changing_existing_flag(self):
         original = self.service.create_flag(make_flag())
