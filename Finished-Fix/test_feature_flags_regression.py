@@ -260,14 +260,17 @@ class FeatureFlagSafetyTests(unittest.TestCase):
     def test_pinned_sha256_examples_remain_stable(self):
         service = FeatureFlagService()
         service.create_flag(
-            make_flag(fallthrough={"rollout": {"control": 80, "treatment": 20}})
+            make_flag(
+                key="checkout_flow",
+                fallthrough={"rollout": {"control": 80, "treatment": 20}},
+            )
         )
         self.assertEqual(
-            service.evaluate("checkout", "user-1"),
+            service.evaluate("checkout_flow", "user-1"),
             {"value": "control", "reason": "FALLTHROUGH"},
         )
         self.assertEqual(
-            service.evaluate("checkout", "user-42"),
+            service.evaluate("checkout_flow", "user-42"),
             {"value": "treatment", "reason": "FALLTHROUGH"},
         )
 
