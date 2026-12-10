@@ -159,12 +159,6 @@ class FeatureFlagValidationTests(unittest.TestCase):
                         ],
                         "serve": "treatment",
                     },
-                    {
-                        "conditions": [
-                            {"attribute": "country", "op": "neq", "value": "US"}
-                        ],
-                        "serve": "treatment",
-                    },
                 ],
                 fallthrough={"rollout": {"control": 100}},
             )
@@ -262,6 +256,20 @@ class FeatureFlagSafetyTests(unittest.TestCase):
             updates = pool.submit(update_many)
             evaluations.result()
             updates.result()
+
+    def test_pinned_sha256_examples_remain_stable(self):
+        service = FeatureFlagService()
+        service.create_flag(
+            make_flag(fallthrough={"rollout": {"control": 80, "treatment": 20}})
+        )
+        self.assertEqual(
+            service.evaluate("checkout", "user-1"),
+            {"value": "control", "reason": "FALLTHROUGH"},
+        )
+        self.assertEqual(
+            service.evaluate("checkout", "user-42"),
+            {"value": "treatment", "reason": "FALLTHROUGH"},
+        )
 
     def test_delete_missing_flag_returns_false_for_fixed_http_boundary(self):
         service = FeatureFlagService()
