@@ -1,0 +1,9 @@
+Q1
+
+Why does the rollout hash include both `flag_key` and `user_id`, but not the rollout percentages? How does that choice affect assignment stability when a rollout grows?
+Q2
+
+How does your implementation prevent an evaluation from seeing half of an update?
+Q3
+
+How would you share flag configuration across multiple service instances while keeping assignments stable?

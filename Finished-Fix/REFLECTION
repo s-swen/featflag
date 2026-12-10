@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "questions": [
+    {
+      "id": "q1",
+      "title": "Q1",
+      "prompt": {
+        "en": "Why does the rollout hash include both `flag_key` and `user_id`, but not the rollout percentages? How does that choice affect assignment stability when a rollout grows?"
+      },
+      "answer": "the rollout percentages is determined by the actual config that was mapped to by flag_key, represented in fallthrough's rollout, which is validated to be summed up to 100 during creation.  to hash rollout percentages with flag_key and user_id, the bucket would be indeterminated, and when rollout grows, most users could end up shifting to diff buckets"
+    },
+    {
+      "id": "q2",
+      "title": "Q2",
+      "prompt": {
+        "en": "How does your implementation prevent an evaluation from seeing half of an update?"
+      },
+      "answer": "I wrap crud operations within a lock, evaluation too. so each operation is atomic, we evaluation waits at the lock if another thread is mid updating. and enters the critical session when the lock is released. "
+    },
+    {
+      "id": "q3",
+      "title": "Q3",
+      "prompt": {
+        "en": "How would you share flag configuration across multiple service instances while keeping assignments stable?"
+      },
+      "answer": "when we need to share flag configuration across multiple services, we can no longer rely on a lock that lives in one instance, I would consider move the shared flag dict to redis, and wrap complex crud operations with a lua script, with lua script and single threaded nature of redis, we will be able to able to ensure consistancy and keep assignments stables"
+    }
+  ]
+}
