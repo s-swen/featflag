@@ -1,0 +1,19 @@
+Feature Flag Service — Design Reflection
+
+1. Why does the rollout hash include both flag_key and user_id, but not the rollout percentages? How does that choice affect assignment stability when a rollout grows?
+
+The flag_key namespaces the assignment, so the same user can receive independent buckets for different flags. The user_id makes the bucket stable for that user across repeated evaluations. The rollout percentages are deliberately excluded because they define the boundaries applied to a bucket; they should not change the bucket itself.
+
+The service hashes the stable pair (flag_key, user_id) into one value in [0, 10000). It then assigns cumulative ranges in the declared variants order. When a variant's percentage grows by extending its range at the end, users already inside that range keep their assignment, while users in the newly added range move into it. If percentages were part of the hash input, changing a rollout would reshuffle buckets and could move users who were already assigned to that variant. Keeping the bucket stable makes rollout expansion predictable and sticky.
+
+2. How does your implementation prevent an evaluation from seeing half of an update?
+
+The service validates and normalizes the complete replacement configuration before acquiring the lock. It then acquires the same lock used by evaluation and replaces the stored flag with one assignment. That assignment is the publication point: an evaluator holding the lock finishes against the old complete configuration, while an evaluator that acquires the lock afterward sees the new complete configuration. No evaluator can observe a partially modified dictionary.
+
+Reads and evaluation also hold the lock while accessing shared state. Methods that return configurations make deep copies, so callers can mutate their snapshots without changing the stored configuration. Validation happens before publication, so an invalid update never replaces the last valid configuration.
+
+3. How would you share flag configuration across multiple service instances while keeping assignments stable?
+
+I would move configuration into a shared store such as Redis or a relational database, and make updates atomic there—for example, with a Redis Lua script or a database transaction/versioned row. Each service instance would read a complete configuration snapshot, ideally using a version number or cache invalidation so updates become visible consistently.
+
+The assignment algorithm would remain unchanged: every instance would hash the same flag_key and user_id with the same SHA-256 formula and apply the same version of the rollout percentages in declared variant order. Because the percentages are not part of the hash input, moving configuration between instances does not change a user's bucket. A rollout change can still move users across range boundaries by design, but it does not randomly reshuffle their buckets.
