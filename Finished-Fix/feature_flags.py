@@ -146,6 +146,23 @@ def _normalize_flag_config(config: Any) -> dict:
     }
 
 
+def _matches_scalar_type(actual: Any, expected: Any) -> bool:
+    """Require eq/neq operands to belong to the same JSON scalar type."""
+    if isinstance(expected, bool):
+        return isinstance(actual, bool)
+    if _is_number(expected):
+        return _is_number(actual)
+    return isinstance(actual, str) and isinstance(expected, str)
+
+
+def _match_eq(actual: Any, value: Any) -> bool:
+    return _matches_scalar_type(actual, value) and actual == value
+
+
+def _match_neq(actual: Any, value: Any) -> bool:
+    return _matches_scalar_type(actual, value) and actual != value
+
+
 def _match_in(actual: Any, value: Any) -> bool:
     return isinstance(value, list) and actual in value
 
@@ -167,8 +184,8 @@ def _match_contains(actual: Any, value: Any) -> bool:
 
 
 _CONDITION_MATCHERS = {
-    "eq": lambda actual, value: actual == value,
-    "neq": lambda actual, value: actual != value,
+    "eq": _match_eq,
+    "neq": _match_neq,
     "in": _match_in,
     "not_in": _match_not_in,
     "gt": _match_gt,
