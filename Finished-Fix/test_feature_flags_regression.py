@@ -143,7 +143,7 @@ class FeatureFlagValidationTests(unittest.TestCase):
 
         self.assertEqual(self.service.get_flag("checkout"), original)
 
-    def test_missing_condition_attributes_are_non_matches(self):
+    def test_missing_or_wrongly_typed_attributes_are_non_matches(self):
         self.service.create_flag(
             make_flag(
                 rules=[
@@ -152,19 +152,29 @@ class FeatureFlagValidationTests(unittest.TestCase):
                             {"attribute": "age", "op": "gt", "value": 18}
                         ],
                         "serve": "treatment",
-                    }
+                    },
+                    {
+                        "conditions": [
+                            {"attribute": "country", "op": "eq", "value": "US"}
+                        ],
+                        "serve": "treatment",
+                    },
+                    {
+                        "conditions": [
+                            {"attribute": "country", "op": "neq", "value": "US"}
+                        ],
+                        "serve": "treatment",
+                    },
                 ],
                 fallthrough={"rollout": {"control": 100}},
             )
         )
-        self.assertEqual(
-            self.service.evaluate("checkout", "user-1", {}),
-            {"value": "control", "reason": "FALLTHROUGH"},
-        )
-        self.assertEqual(
-            self.service.evaluate("checkout", "user-1", {"age": True}),
-            {"value": "control", "reason": "FALLTHROUGH"},
-        )
+        for attributes in ({}, {"age": True}, {"country": 1}):
+            with self.subTest(attributes=attributes):
+                self.assertEqual(
+                    self.service.evaluate("checkout", "user-1", attributes),
+                    {"value": "control", "reason": "FALLTHROUGH"},
+                )
 
 
 class FeatureFlagSafetyTests(unittest.TestCase):
