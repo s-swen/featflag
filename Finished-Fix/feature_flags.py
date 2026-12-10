@@ -146,23 +146,6 @@ def _normalize_flag_config(config: Any) -> dict:
     }
 
 
-def _matches_scalar_type(actual: Any, expected: Any) -> bool:
-    """Require eq/neq operands to belong to the same JSON scalar type."""
-    if isinstance(expected, bool):
-        return isinstance(actual, bool)
-    if _is_number(expected):
-        return _is_number(actual)
-    return isinstance(actual, str) and isinstance(expected, str)
-
-
-def _match_eq(actual: Any, value: Any) -> bool:
-    return _matches_scalar_type(actual, value) and actual == value
-
-
-def _match_neq(actual: Any, value: Any) -> bool:
-    return _matches_scalar_type(actual, value) and actual != value
-
-
 def _match_in(actual: Any, value: Any) -> bool:
     return isinstance(value, list) and actual in value
 
@@ -184,8 +167,8 @@ def _match_contains(actual: Any, value: Any) -> bool:
 
 
 _CONDITION_MATCHERS = {
-    "eq": _match_eq,
-    "neq": _match_neq,
+    "eq": lambda actual, value: actual == value,
+    "neq": lambda actual, value: actual != value,
     "in": _match_in,
     "not_in": _match_not_in,
     "gt": _match_gt,
@@ -232,11 +215,12 @@ class FeatureFlagService:
         stored = _normalize_flag_config(config)
         key = stored["key"]
 
+        snapshot = copy.deepcopy(stored)
         with self._lock:
             if key in self._flags:
                 raise ConflictError(f"flag {key!r} already exists")
             self._flags[key] = stored
-            return copy.deepcopy(stored)
+        return snapshot
 
     def get_flag(self, key: str) -> dict | None:
         with self._lock:
@@ -248,12 +232,13 @@ class FeatureFlagService:
         if stored["key"] != key:
             raise ValidationError("body key must match path key")
 
+        snapshot = copy.deepcopy(stored)
         with self._lock:
             if key not in self._flags:
                 raise NotFoundError(f"flag {key!r} does not exist")
             # One reference replacement is the atomic publication point.
             self._flags[key] = stored
-            return copy.deepcopy(stored)
+        return snapshot
 
     def delete_flag(self, key: str) -> bool:
         with self._lock:
