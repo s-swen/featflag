@@ -8,12 +8,19 @@ cases: it is NOT exhaustive.
 """
 
 import sys
+from typing import Any
 
-PASS = []
-FAIL = []
+from flask.testing import FlaskClient
+from werkzeug.test import TestResponse
 
 
-def record(name, ok, details=""):
+# Keep the results across the whole run so the final summary can report all checks.
+PASS: list[str] = []
+FAIL: list[str] = []
+
+
+def record(name: str, ok: bool, details: Any = "") -> None:
+    """Record and print one check without stopping the remaining smoke tests."""
     if ok:
         PASS.append(name)
         print(f"PASS: {name}")
@@ -22,16 +29,22 @@ def record(name, ok, details=""):
         print(f"FAIL: {name} {details}")
 
 
-def json_body(response):
+def json_body(response: TestResponse) -> Any:
+    """Return parsed JSON; malformed or non-JSON responses produce None."""
     try:
         return response.get_json()
     except Exception:
+        # A smoke test should report an unexpected response, not crash while
+        # trying to inspect its body.
         return None
 
 
-def expect_json_error(name, response, status):
-    data = json_body(response)
-    ok = (
+def expect_json_error(name: str, response: TestResponse, status: int) -> None:
+    data: Any = json_body(response)
+
+    # Check the response contract, not just the status: errors must be JSON
+    # objects containing exactly one top-level key, "error".
+    ok: bool = (
         response.status_code == status
         and isinstance(data, dict)
         and set(data) == {"error"}
@@ -39,8 +52,9 @@ def expect_json_error(name, response, status):
     record(name, ok, {"status": response.status_code, "body": data})
 
 
-def sample_flag(**overrides):
-    config = {
+def sample_flag(**overrides: Any) -> dict[str, Any]:
+    """Build a valid baseline flag, allowing individual fields to be replaced."""
+    config: dict[str, Any] = {
         "key": "new_checkout",
         "enabled": True,
         "variants": ["control", "treatment"],
@@ -56,19 +70,24 @@ def sample_flag(**overrides):
         ],
         "fallthrough": {"rollout": {"control": 50, "treatment": 50}},
     }
+
+    # This is a shallow override: replacing "fallthrough", for example,
+    # replaces that entire nested object rather than merging inside it.
     config.update(overrides)
     return config
 
 
-def main():
+def main() -> None:
+    # Import inside main so this file can be imported without immediately
+    # loading the application. Run it from Finished-Fix so "server" resolves.
     import server
 
-    client = server.app.test_client()
+    client: FlaskClient = server.app.test_client()
 
     print("\nA. Create and read")
 
-    response = client.post("/flags", json=sample_flag())
-    data = json_body(response)
+    response: TestResponse = client.post("/flags", json=sample_flag())
+    data: Any = json_body(response)
     record(
         "POST /flags creates a flag (201)",
         response.status_code == 201
@@ -94,7 +113,10 @@ def main():
         "GET /flags lists flags",
         response.status_code == 200
         and isinstance(data, list)
-        and any(flag.get("key") == "new_checkout" for flag in data),
+        and any(
+            isinstance(flag, dict) and flag.get("key") == "new_checkout"
+            for flag in data
+        ),
         data,
     )
 
@@ -126,10 +148,12 @@ def main():
         data,
     )
 
-    first = client.post(
+    # The same flag key + user ID should map to the same deterministic bucket.
+    # Repeating the request checks stability without depending on one exact bucket.
+    first: TestResponse = client.post(
         "/flags/new_checkout/evaluate", json={"user_id": "stable", "attributes": {}}
     )
-    second = client.post(
+    second: TestResponse = client.post(
         "/flags/new_checkout/evaluate", json={"user_id": "stable", "attributes": {}}
     )
     record(
@@ -219,6 +243,7 @@ def main():
             print(f"  - {name}")
     print("=" * 60)
 
+    # A non-zero exit code makes this smoke test fail in a shell or CI job.
     sys.exit(0 if not FAIL else 1)
 
 
